@@ -2,6 +2,7 @@ package kafkaapi
 
 import (
 	"errors"
+	"time"
 
 	"github.com/IBM/sarama"
 
@@ -15,7 +16,11 @@ var (
 	ErrGroupNotSet = errors.New("group not set")
 )
 
-const DEFAULT = client.DEFAULT
+const (
+	DEFAULT = client.DEFAULT
+
+	DefaultBatchDelay = client.DefaultBatchDelay
+)
 
 type (
 	// Config alias for sarama.Config for fewer imports
@@ -44,6 +49,10 @@ type (
 		// Size of the message batch (used only by batch consumers).
 		// Default: 1
 		Size int
+
+		// Maximum time to wait before flushing a partially filled batch (batch consumers only).
+		// Default: 10 seconds
+		Delay time.Duration
 	}
 
 	// ListenerSettings base settings for listener instance
@@ -82,7 +91,7 @@ type (
 
 func (s *Subscription) Normalize() error {
 	if s.Connection == "" {
-		s.Connection = client.DEFAULT
+		s.Connection = DEFAULT
 	}
 	if s.Topic == "" {
 		return ErrTopicNotSet
@@ -95,6 +104,9 @@ func (s *Subscription) Normalize() error {
 	}
 	if s.Size < 1 {
 		s.Size = 1
+	}
+	if s.Delay <= 0 {
+		s.Delay = DefaultBatchDelay
 	}
 	return nil
 }

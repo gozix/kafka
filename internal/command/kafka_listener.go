@@ -213,7 +213,7 @@ func batchConsumerGroupFactory(
 	logger logger.InternalLogger, name string) createHandler {
 	return func(subs kafkaapi.Subscription) sarama.ConsumerGroupHandler {
 		return client.NewBatchConsumerWrapper(
-			handler, subs.Size,
+			handler, subs.Size, subs.Delay,
 			monitor.WithConnection(subs.Connection),
 			logger.Named(listenerPrefix+name),
 		)

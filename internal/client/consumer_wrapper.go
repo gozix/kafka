@@ -2,12 +2,15 @@ package client
 
 import (
 	"errors"
-	"github.com/gozix/kafka/logger"
-	"github.com/gozix/kafka/monitor"
 	"time"
 
 	"github.com/IBM/sarama"
+
+	"github.com/gozix/kafka/logger"
+	"github.com/gozix/kafka/monitor"
 )
+
+const DefaultBatchDelay = 10 * time.Second
 
 type (
 	Consume      func(*sarama.ConsumerMessage) error
@@ -59,10 +62,18 @@ type BatchConsumerWrapper struct {
 	monitor monitor.Monitor
 	logger  logger.InternalLogger
 	size    int
+	delay   time.Duration
 }
 
-func NewBatchConsumerWrapper(consume ConsumeBatch, size int, monitor monitor.Monitor, logger logger.InternalLogger) *BatchConsumerWrapper {
-	return &BatchConsumerWrapper{consume: consume, size: size, logger: logger, monitor: monitor}
+func NewBatchConsumerWrapper(consume ConsumeBatch, size int, delay time.Duration, monitor monitor.Monitor, logger logger.InternalLogger) *BatchConsumerWrapper {
+	if delay <= 0 {
+		delay = DefaultBatchDelay
+	}
+	if size < 1 {
+		size = 1
+	}
+
+	return &BatchConsumerWrapper{consume: consume, size: size, delay: delay, logger: logger, monitor: monitor}
 }
 
 func (s *BatchConsumerWrapper) Setup(_ sarama.ConsumerGroupSession) error   { return nil }
@@ -70,8 +81,7 @@ func (s *BatchConsumerWrapper) Cleanup(_ sarama.ConsumerGroupSession) error { re
 
 func (s *BatchConsumerWrapper) ConsumeClaim(session sarama.ConsumerGroupSession, claim sarama.ConsumerGroupClaim) error {
 	var (
-		delay = 10 * time.Second
-		timer = time.NewTimer(delay)
+		timer = time.NewTimer(s.delay)
 		batch = make([]*sarama.ConsumerMessage, 0, s.size)
 	)
 
@@ -91,7 +101,7 @@ func (s *BatchConsumerWrapper) ConsumeClaim(session sarama.ConsumerGroupSession,
 			}
 
 		case <-timer.C:
-			timer.Reset(delay)
+			timer.Reset(s.delay)
 			s.logger.DebugFlushConsume("Flushing batch by timeout", len(batch), session.GenerationID())
 
 		case <-session.Context().Done():
@@ -118,6 +128,7 @@ func (s *BatchConsumerWrapper) ConsumeClaim(session sarama.ConsumerGroupSession,
 		session.MarkOffset(message.Topic, message.Partition, message.Offset+1, "")
 		s.monitor.TopicMessagesConsumedTotal(message.Topic, len(batch), monitor.StatusSuccess)
 		s.monitor.HandlingConsumingMessageSeconds(message.Topic, time.Since(start).Seconds(), monitor.StatusSuccess)
+		timer.Reset(s.delay)
 
 		batch = batch[:0]
 	}
