@@ -60,9 +60,15 @@ func syncDynamicListeners(
 			apiListener := listenerFactory.NewListenerForTopic(topic)
 			sub := apiListener.Subscription()
 			sub.Topic = topic
+			if err := sub.Normalize(); err != nil {
+				log.ErrorListen("dynamic listener subscription error", sub.Topic, sub.Group, err)
+				cancel()
+				continue
+			}
 			apiListener.SetConfiguration(client.ListenerDefaultConfig())
 			wrappedListener, err := createWrappedListener(sub)
 			if err != nil {
+				log.ErrorListen("dynamic listener error", sub.Topic, sub.Group, err)
 				cancel()
 				continue
 			}
@@ -131,9 +137,15 @@ func syncDynamicBatchListeners(
 			apiListener := listenerFactory.NewBatchListenerForTopic(topic)
 			sub := apiListener.Subscription()
 			sub.Topic = topic
+			if err := sub.Normalize(); err != nil {
+				log.ErrorListen("dynamic batch listener subscription error", sub.Topic, sub.Group, err)
+				cancel()
+				continue
+			}
 			apiListener.SetConfiguration(client.ListenerDefaultConfig())
 			wrappedListener, err := createWrappedListener(sub)
 			if err != nil {
+				log.ErrorListen("dynamic listener subscription error", sub.Topic, sub.Group, err)
 				cancel()
 				continue
 			}
